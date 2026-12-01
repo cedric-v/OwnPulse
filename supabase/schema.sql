@@ -7,7 +7,7 @@
 -- Security model (GDPR / LPD friendly, multi-user ready):
 --   * All tables are RLS-enabled and owner-scoped (user_id = auth.uid()).
 --   * Anonymous (extension) access is minimal and whitelisted:
---       - contact_urls view  -> URL-based dedup only (no emails/phones/notes)
+--       - find_contact_ids_by_urls() -> exact-URL dedup lookup (ids only)
 --       - capture_contact()  -> whitelisted INSERT, always unclaimed row
 --   * Anon has NO grants on any data table.
 -- ============================================================================
@@ -137,7 +137,32 @@ select id, linkedin_url, threads_url, instagram_url
 from contacts;
 
 revoke all on contact_urls from public;
-grant select on contact_urls to anon;
+-- No anon grant on the view: it would let anyone holding the publishable key
+-- list every contact's social URLs. The extension and the keep-alive use the
+-- exact-match lookup below instead (see migration_find_contact_rpc.sql).
+
+create or replace function find_contact_ids_by_urls(p_urls text[])
+returns table (id uuid)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select c.id
+  from public.contacts c
+  where coalesce(array_length(p_urls, 1), 0) between 1 and 12
+    and not exists (select 1 from unnest(p_urls) u where u is null or length(u) > 500)
+    and (
+      c.linkedin_url = any (p_urls)
+      or c.threads_url = any (p_urls)
+      or c.instagram_url = any (p_urls)
+    )
+  order by c.created_at nulls last
+  limit 5;
+$$;
+
+revoke all on function find_contact_ids_by_urls(text[]) from public;
+grant execute on function find_contact_ids_by_urls(text[]) to anon, authenticated;
 
 -- 2) Whitelisted capture entry point (extension /rest/v1/rpc/capture_contact)
 --    SECURITY DEFINER: only inserts, only whitelisted columns, always an

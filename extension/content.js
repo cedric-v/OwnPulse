@@ -310,11 +310,10 @@ async function saveToSupabase(data) {
     };
 
     // Check if contact exists by any supplied social URL.
-    // Do not include empty URLs in the OR filter: `eq.null` would match many
-    // unrelated contacts and falsely report every new profile as a duplicate.
-    // Queries the minimal `contact_urls` view (RLS hardening): the anonymous
-    // key no longer has read access to the full `contacts` table.
-    // Each URL is queried in both trailing-slash variants: contacts captured
+    // Uses the `find_contact_ids_by_urls` RPC (migration_find_contact_rpc.sql):
+    // it only answers "which contact ids match these exact URLs", so the anon
+    // key can no longer list every contact's social URLs.
+    // Each URL is sent in both trailing-slash variants: contacts captured
     // before URL normalization may store the profile URL without a trailing
     // slash, and exact equality would otherwise miss them and create duplicates.
     const urlVariants = (value) => {
@@ -323,26 +322,25 @@ async function saveToSupabase(data) {
         return value.endsWith('/') ? [value, withoutSlash] : [value, withSlash];
     };
 
-    const urlFilters = [
-        ['linkedin_url', normalizedData.linkedin_url],
-        ['threads_url', normalizedData.threads_url],
-        ['instagram_url', normalizedData.instagram_url]
+    const candidateUrls = [
+        normalizedData.linkedin_url,
+        normalizedData.threads_url,
+        normalizedData.instagram_url
     ]
-        .filter(([, value]) => value)
-        .flatMap(([column, value]) =>
-            urlVariants(value).map(variant => `${column}.eq.${encodeURIComponent(variant)}`)
-        );
+        .filter(Boolean)
+        .flatMap(urlVariants);
 
     let existing = [];
-    if (urlFilters.length > 0) {
-        const searchUrl = `${SUPABASE_URL}/rest/v1/contact_urls?or=(${urlFilters.join(',')})`;
+    if (candidateUrls.length > 0) {
+        const searchUrl = `${SUPABASE_URL}/rest/v1/rpc/find_contact_ids_by_urls`;
         const searchRes = await fetch(searchUrl, {
-            method: 'GET',
+            method: 'POST',
             headers: {
                 'apikey': SUPABASE_KEY,
                 'Authorization': `Bearer ${SUPABASE_KEY}`,
                 'Content-Type': 'application/json'
-            }
+            },
+            body: JSON.stringify({ p_urls: candidateUrls })
         });
 
         if (!searchRes.ok) {
