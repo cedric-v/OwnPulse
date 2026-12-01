@@ -49,8 +49,8 @@
 
 ### 1. Database Setup (Supabase)
 1. Create a free project on [Supabase](https://supabase.com).
-2. Execute the SQL schema found in `/supabase/schema.sql` to initialize your `contacts`, `companies`, and `tasks` tables (already security-hardened: RLS owner-scoped, anonymous access limited to `contact_urls` view + `capture_contact` / `refresh_contact_from_capture` RPCs).
-3. Run the incremental migrations in order: `fix_missing_tables.sql`, `migration_social_fields.sql`, `migration_marketing_cfo.sql`, `migration_acquisition_channels.sql`, `migration_offers_enhancement.sql`, `add_tax_social_settings.sql`, `add_vat_setting.sql`, `migration_sales_company_link.sql`, `migration_sales_quantity_decimal.sql`, `migration_contact_activities.sql`, `migration_merge_contacts.sql`, `migration_refresh_contact.sql`, `migration_prospecting_work_days.sql`, `migration_sales_exclude_from_stats.sql`, `fix_normalize_contact_urls.sql`, `fix_linkedin_slug_urls.sql` (and `supabase/seed_generic.sql` for neutral demo data).
+2. Execute the SQL schema found in `/supabase/schema.sql` to initialize your `contacts`, `companies`, and `tasks` tables (already security-hardened: RLS owner-scoped, anonymous access limited to the `find_contact_ids_by_urls` / `capture_contact` / `refresh_contact_from_capture` RPCs).
+3. Run the incremental migrations in order: `fix_missing_tables.sql`, `migration_social_fields.sql`, `migration_marketing_cfo.sql`, `migration_acquisition_channels.sql`, `migration_offers_enhancement.sql`, `add_tax_social_settings.sql`, `add_vat_setting.sql`, `migration_sales_company_link.sql`, `migration_sales_quantity_decimal.sql`, `migration_contact_activities.sql`, `migration_merge_contacts.sql`, `migration_refresh_contact.sql`, `migration_find_contact_rpc.sql`, `migration_prospecting_work_days.sql`, `migration_sales_exclude_from_stats.sql`, `fix_normalize_contact_urls.sql`, `fix_linkedin_slug_urls.sql` (and `supabase/seed_generic.sql` for neutral demo data).
 4. Retrieve your `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
 5. Disable public signup: **Authentication > Providers > Email > "Allow new users to sign up" = OFF**, and enable 2FA/MFA on your account.
 
@@ -58,7 +58,7 @@
 
 Note: from October 30, 2026, Supabase no longer auto-grants Data API access to newly created `public` tables (including tables created by migrations) for existing projects. Keep explicit `GRANT` statements alongside each `CREATE TABLE` migration.
 
-**Security hardening (required for GDPR/LPD):** new projects are already hardened by `schema.sql` (see above). *Existing* projects: run `hardening_security_rls.sql` then `hardening_multi_user_rls.sql` once. They revoke anonymous access to personal/financial data, add `user_id` ownership (multi-user), and expose only the minimal `contact_urls` view + `capture_contact` RPC for the extension. Then, in the Supabase dashboard:
+**Security hardening (required for GDPR/LPD):** new projects are already hardened by `schema.sql` (see above). *Existing* projects: run `hardening_security_rls.sql` then `hardening_multi_user_rls.sql` once. They revoke anonymous access to personal/financial data, add `user_id` ownership (multi-user), and expose only whitelisted RPCs for the extension; then run `migration_find_contact_rpc.sql` so the dedup no longer relies on an anon-readable `contact_urls` view. Then, in the Supabase dashboard:
 - **Authentication > Providers > Email > "Allow new users to sign up" = OFF** (otherwise anyone can create an account and read all data).
 - Enable **2FA/MFA** on your account.
 - Rotate the anon key if it was ever shared outside the extension.
@@ -103,7 +103,7 @@ When the profile URL is already captured, the extension automatically **refreshe
 ### 5. Security & Privacy (GDPR / LPD)
 
 OwnPulse stores personal data (contacts, notes, finances) and business secrets (offers, rates). Baseline practices:
-- **Data access**: the dashboard talks to Supabase only with the user session (`authenticated` role); RLS is the single enforcement point — keep policies aligned with `hardening_security_rls.sql`. The extension uses the publishable key and is restricted to the `capture_contact` RPC (whitelisted INSERT), the `refresh_contact_from_capture` RPC (whitelisted UPDATE of profile fields only), and a minimal `contact_urls` view (no read of emails/phones/notes).
+- **Data access**: the dashboard talks to Supabase only with the user session (`authenticated` role); RLS is the single enforcement point — keep policies aligned with `hardening_security_rls.sql`. The extension uses the publishable key and is restricted to the `capture_contact` RPC (whitelisted INSERT), the `refresh_contact_from_capture` RPC (whitelisted UPDATE of profile fields only), and the `find_contact_ids_by_urls` RPC (exact-URL dedup lookup returning contact ids only — the table cannot be listed).
 - **Planned**: authenticated capture — the extension will call a JWT-protected RPC that attaches each captured contact to its owner (`user_id = auth.uid()`), removing the anonymous capture path. Design, open decisions and verification checklist: [`CAPTURE_AUTHENTIFIE.md`](CAPTURE_AUTHENTIFIE.md) (not implemented yet).
 - **Multi-user**: if more than one account will ever use the app, run `hardening_multi_user_rls.sql` — every row gets a `user_id`, all tables are scoped to `auth.uid()`, and anonymous captures land as "unclaimed" contacts that the first editor claims. Current data is backfilled to the first created user.
 - **No secret keys in the repo**: only publishable keys appear in `extension/content.js`; the `service_role` key must never be committed, used in the browser, or put in the extension.
@@ -128,7 +128,7 @@ Each contact detail page (`/contacts/<id>`) displays the complete **Prospecting 
 On the Supabase free plan, projects are **paused after 7 days of inactivity**. A zero-cost **Cloudflare Worker** (`keepalive-worker/`) keeps the project active every 6 hours via cron, fully independent of repo activity and GitHub.
 
 Each run sends two pings (belt-and-suspenders):
-- **A real Postgres query** — `GET /rest/v1/contact_urls?select=id&limit=1` with the anon key: the unambiguous activity signal (REST API + Postgres engine), i.e. the most conservative guarantee against pausing.
+- **A real Postgres query** — `POST /rest/v1/rpc/find_contact_ids_by_urls` (with a URL that matches nothing) and the anon key: the unambiguous activity signal (REST API + Postgres engine), i.e. the most conservative guarantee against pausing.
 - **The health endpoint fallback** — `GET /auth/v1/health` with the publishable key header (Supabase requires it): keeps the watcher green even if the table/view is renamed or its grants change.
 
 **Deploy (one time, ~3 min):** paste each line separately:
@@ -142,7 +142,7 @@ The `echo "..." |` form skips wrangler's interactive prompt, so the block is saf
 
 **Verify:** `curl "https://ownpulse-supabase-keepalive.<your-subdomain>.workers.dev/ping"` → `OK`. Scheduled runs are visible under **Workers & Pages > ownpulse-supabase-keepalive > Logs**.
 
-**Caveat:** the ping view (default `contact_urls`, from `hardening_security_rls.sql`) must be exposed to `anon` with an explicit `GRANT` — new Supabase projects no longer expose `public` objects to the Data API by default (see AGENTS.md). If you need a different frequency, edit `[triggers] crons` in `keepalive-worker/wrangler.toml` and redeploy.
+**Caveat:** the ping RPC (`find_contact_ids_by_urls`, from `migration_find_contact_rpc.sql`) must be granted to `anon` explicitly — new Supabase projects no longer expose `public` objects to the Data API by default (see AGENTS.md). If you need a different frequency, edit `[triggers] crons` in `keepalive-worker/wrangler.toml` and redeploy.
 
 ### 8. Merge duplicate leads
 
@@ -156,7 +156,7 @@ Run `migration_merge_contacts.sql` once on an existing project. It adds the `mer
 - **Ownership:** only contacts owned by the caller, or unclaimed rows (`user_id` NULL, anonymous extension captures), can be merged. The kept contact becomes claimed (`user_id = auth.uid()`).
 - The merge runs in a single transaction: any validation error rolls everything back.
 
-The dedup `contact_urls` view automatically stops listing the deleted duplicate's profile URLs, and the kept contact retains both profile URLs (LinkedIn + Instagram) so the extension will report **Already in CRM** for both.
+The dedup lookup automatically stops matching the deleted duplicate's profile URLs, and the kept contact retains both profile URLs (LinkedIn + Instagram) so the extension will report **Already in CRM** for both.
 
 ### 9. Exceptional sales & marketing statistics
 

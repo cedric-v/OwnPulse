@@ -7,8 +7,8 @@ the Cloudflare free plan (4 tiny requests/day).
 
 ## What it pings (hybrid, belt-and-suspenders)
 
-1. **A real Postgres query via PostgREST** — `GET /rest/v1/contact_urls?select=id&limit=1`
-   with the anon key. This is the conservative, unambiguous "activity" signal:
+1. **A real Postgres query via PostgREST** — `POST /rest/v1/rpc/find_contact_ids_by_urls`
+   (with a URL that matches nothing) with the anon key. This is the conservative, unambiguous "activity" signal:
    it exercises both the REST API and the Postgres engine, which is the safest
    way to be counted as activity by the pause logic.
 2. **The health endpoint** — `GET /auth/v1/health` with the publishable key
@@ -40,14 +40,14 @@ npx --yes wrangler@latest deploy
 
 ## Requirements & caveats
 
-- The ping view (`KEEPALIVE_TABLE`, default `contact_urls` from
-  `hardening_security_rls.sql`) must exist **and be
-  exposed to the `anon` role**: new Supabase projects no longer expose `public`
+- The ping RPC (`find_contact_ids_by_urls`, from
+  `migration_find_contact_rpc.sql`) must exist **and be
+  granted to the `anon` role**: new Supabase projects no longer expose `public`
   tables to the Data API by default (since May 30, 2026), so keep the explicit
   `GRANT` statements alongside each `CREATE TABLE`.
 - RLS is not a problem: a fully filtered result still returns `200 []`, which
   counts as a successful ping.
-- If the table returns `404`, the worker logs it and still reports `OK` via
+- If the RPC returns `404`, the worker logs it and still reports `OK` via
   the health-endpoint fallback — but you should fix the grant.
 
 ## Verify

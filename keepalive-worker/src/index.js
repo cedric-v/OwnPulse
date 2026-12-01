@@ -39,7 +39,7 @@ export default {
 };
 
 async function runKeepAlive(env) {
-  const { SUPABASE_URL, SUPABASE_ANON_KEY, KEEPALIVE_TABLE = "contact_urls" } = env;
+  const { SUPABASE_URL, SUPABASE_ANON_KEY } = env;
   const results = { restStatus: null, healthStatus: null };
 
   if (!SUPABASE_URL) {
@@ -47,21 +47,24 @@ async function runKeepAlive(env) {
     return { ok: false, ...results };
   }
 
-  // 1) Real Postgres query through PostgREST.
-  //    200 = query executed (RLS-filtered results still return 200 []).
-  //    404 = table missing or not exposed to `anon` (missing GRANT on new
-  //    Supabase projects) — logged here, not fatal thanks to the fallback.
+  // 1) Real Postgres query through PostgREST: the anon-callable dedup RPC
+  //    (migration_find_contact_rpc.sql) with a URL that matches nothing.
+  //    200 = query executed. 404 = function missing or not granted to `anon`
+  //    — logged here, not fatal thanks to the fallback.
   if (SUPABASE_ANON_KEY) {
-    const path = `/rest/v1/${KEEPALIVE_TABLE}?select=id&limit=1`;
+    const path = "/rest/v1/rpc/find_contact_ids_by_urls";
     try {
       const res = await fetch(`${SUPABASE_URL}${path}`, {
+        method: "POST",
         headers: {
           apikey: SUPABASE_ANON_KEY,
           Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          "Content-Type": "application/json",
         },
+        body: JSON.stringify({ p_urls: ["https://keepalive.invalid/"] }),
       });
       results.restStatus = res.status;
-      console.log(`PostgREST ping on "${KEEPALIVE_TABLE}" → HTTP ${res.status}`);
+      console.log(`PostgREST ping on "${path}" → HTTP ${res.status}`);
       await res.text(); // consume body so the connection is reusable
     } catch (err) {
       console.error("PostgREST ping failed:", err);
