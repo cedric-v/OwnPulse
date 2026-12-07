@@ -50,15 +50,15 @@
 ### 1. Database Setup (Supabase)
 1. Create a free project on [Supabase](https://supabase.com).
 2. Execute the SQL schema found in `/supabase/schema.sql` to initialize your `contacts`, `companies`, and `tasks` tables (already security-hardened: RLS owner-scoped, anonymous access limited to the `find_contact_ids_by_urls` / `capture_contact` / `refresh_contact_from_capture` RPCs).
-3. Run the incremental migrations in order: `fix_missing_tables.sql`, `migration_social_fields.sql`, `migration_marketing_cfo.sql`, `migration_acquisition_channels.sql`, `migration_offers_enhancement.sql`, `add_tax_social_settings.sql`, `add_vat_setting.sql`, `migration_sales_company_link.sql`, `migration_sales_quantity_decimal.sql`, `migration_contact_activities.sql`, `migration_merge_contacts.sql`, `migration_refresh_contact.sql`, `migration_find_contact_rpc.sql`, `migration_prospecting_work_days.sql`, `migration_sales_exclude_from_stats.sql`, `fix_normalize_contact_urls.sql`, `fix_linkedin_slug_urls.sql` (and `supabase/seed_generic.sql` for neutral demo data).
+3. Run the numbered migrations in `supabase/migrations/` in filename order (`supabase db push` with the Supabase CLI, or paste them one by one in the SQL editor). Optionally load `supabase/seed_generic.sql` for neutral demo data.
 4. Retrieve your `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
 5. Disable public signup: **Authentication > Providers > Email > "Allow new users to sign up" = OFF**, and enable 2FA/MFA on your account.
 
-⚠️ **Never re-run `schema.sql` or the migrations on an existing project** — they are initialization scripts. Existing projects are updated with `hardening_security_rls.sql` and `hardening_multi_user_rls.sql` instead.
+⚠️ **Never re-run `schema.sql` or the migrations on an existing project** — they are initialization scripts. Existing projects are updated with `supabase/migrations/20260217120008_hardening_security_rls.sql` and `supabase/migrations/20260217120009_hardening_multi_user_rls.sql` instead.
 
 Note: from October 30, 2026, Supabase no longer auto-grants Data API access to newly created `public` tables (including tables created by migrations) for existing projects. Keep explicit `GRANT` statements alongside each `CREATE TABLE` migration.
 
-**Security hardening (required for GDPR/LPD):** new projects are already hardened by `schema.sql` (see above). *Existing* projects: run `hardening_security_rls.sql` then `hardening_multi_user_rls.sql` once. They revoke anonymous access to personal/financial data, add `user_id` ownership (multi-user), and expose only whitelisted RPCs for the extension; then run `migration_find_contact_rpc.sql` so the dedup no longer relies on an anon-readable `contact_urls` view. Then, in the Supabase dashboard:
+**Security hardening (required for GDPR/LPD):** new projects are already hardened by `schema.sql` (see above). *Existing* projects: run `supabase/migrations/20260217120008_hardening_security_rls.sql` then `supabase/migrations/20260217120009_hardening_multi_user_rls.sql` once. They revoke anonymous access to personal/financial data, add `user_id` ownership (multi-user), and expose only whitelisted RPCs for the extension; then run `supabase/migrations/20260217120016_find_contact_rpc.sql` so the dedup no longer relies on an anon-readable `contact_urls` view. Then, in the Supabase dashboard:
 - **Authentication > Providers > Email > "Allow new users to sign up" = OFF** (otherwise anyone can create an account and read all data).
 - Enable **2FA/MFA** on your account.
 - Rotate the anon key if it was ever shared outside the extension.
@@ -103,9 +103,9 @@ When the profile URL is already captured, the extension automatically **refreshe
 ### 5. Security & Privacy (GDPR / LPD)
 
 OwnPulse stores personal data (contacts, notes, finances) and business secrets (offers, rates). Baseline practices:
-- **Data access**: the dashboard talks to Supabase only with the user session (`authenticated` role); RLS is the single enforcement point — keep policies aligned with `hardening_security_rls.sql`. The extension uses the publishable key and is restricted to the `capture_contact` RPC (whitelisted INSERT), the `refresh_contact_from_capture` RPC (whitelisted UPDATE of profile fields only), and the `find_contact_ids_by_urls` RPC (exact-URL dedup lookup returning contact ids only — the table cannot be listed).
+- **Data access**: the dashboard talks to Supabase only with the user session (`authenticated` role); RLS is the single enforcement point — keep policies aligned with `supabase/migrations/20260217120008_hardening_security_rls.sql`. The extension uses the publishable key and is restricted to the `capture_contact` RPC (whitelisted INSERT), the `refresh_contact_from_capture` RPC (whitelisted UPDATE of profile fields only), and the `find_contact_ids_by_urls` RPC (exact-URL dedup lookup returning contact ids only — the table cannot be listed).
 - **Planned**: authenticated capture — the extension will call a JWT-protected RPC that attaches each captured contact to its owner (`user_id = auth.uid()`), removing the anonymous capture path. Design, open decisions and verification checklist: [`CAPTURE_AUTHENTIFIE.md`](CAPTURE_AUTHENTIFIE.md) (not implemented yet).
-- **Multi-user**: if more than one account will ever use the app, run `hardening_multi_user_rls.sql` — every row gets a `user_id`, all tables are scoped to `auth.uid()`, and anonymous captures land as "unclaimed" contacts that the first editor claims. Current data is backfilled to the first created user.
+- **Multi-user**: if more than one account will ever use the app, run `supabase/migrations/20260217120009_hardening_multi_user_rls.sql` — every row gets a `user_id`, all tables are scoped to `auth.uid()`, and anonymous captures land as "unclaimed" contacts that the first editor claims. Current data is backfilled to the first created user.
 - **No secret keys in the repo**: only publishable keys appear in `extension/content.js`; the `service_role` key must never be committed, used in the browser, or put in the extension.
 - **Env vars**: copy `dashboard/.env.local.example` → `.env.local`; never commit `.env.local` (already gitignored).
 - **HTTP headers**: `dashboard/next.config.ts` sets CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, and disables the `X-Powered-By` banner.
@@ -119,7 +119,7 @@ The daily queue ordering is designed to stay motivating without hammering the sa
 
 The workflow is explicit: open the available channel, contact the person, then click **J’ai contacté cette personne** and confirm the channel actually used. The log panel includes a **Date du contact** field that defaults to today and can be backdated (not set in the future) for late reporting — e.g. an unlogged call from two days ago — so the contact history, the "Contacté il y a X jours" badges, and the daily goal of the chosen day all reflect the actual contact date. `first_contact_date` likewise uses the chosen date, not the logging date. Available outreach channels are MP LinkedIn, e-mail, WhatsApp, SMS, appel, MP Instagram, Threads, and autre. The quick actions open LinkedIn, e-mail, phone, WhatsApp, or SMS when the corresponding contact data is available.
 
-Run `migration_contact_activities.sql` once on an existing project. It adds the owner-scoped `contact_activities` history for the outreach channel, outcome, and short note, including the `SMS` channel constraint. A follow-up entered from the workspace creates an existing-style task. Multiple activities for the same lead on one day count as one distinct person toward the daily goal.
+Run `supabase/migrations/20260217120013_contact_activities.sql` once on an existing project. It adds the owner-scoped `contact_activities` history for the outreach channel, outcome, and short note, including the `SMS` channel constraint. A follow-up entered from the workspace creates an existing-style task. Multiple activities for the same lead on one day count as one distinct person toward the daily goal.
 
 Each contact detail page (`/contacts/<id>`) displays the complete **Prospecting History**: total recorded actions, timestamp, channel, outcome, and note. The **Enregistrer une action** button reuses the prospecting log panel and opens it with the current contact selected, avoiding a second form to maintain. A newly created or imported lead keeps `first_contact_date` empty until a date is explicitly supplied or the first outreach is logged; the interface displays an explicit unknown-date state rather than implying that today is the contact date. Optional follow-up dates likewise remain empty until selected. Search inputs throughout contacts, prospecting, companies, tasks, and duplicate merging are accent- and case-insensitive.
 
@@ -142,7 +142,7 @@ The `echo "..." |` form skips wrangler's interactive prompt, so the block is saf
 
 **Verify:** `curl "https://ownpulse-supabase-keepalive.<your-subdomain>.workers.dev/ping"` → `OK`. Scheduled runs are visible under **Workers & Pages > ownpulse-supabase-keepalive > Logs**.
 
-**Caveat:** the ping RPC (`find_contact_ids_by_urls`, from `migration_find_contact_rpc.sql`) must be granted to `anon` explicitly — new Supabase projects no longer expose `public` objects to the Data API by default (see AGENTS.md). If you need a different frequency, edit `[triggers] crons` in `keepalive-worker/wrangler.toml` and redeploy.
+**Caveat:** the ping RPC (`find_contact_ids_by_urls`, from `supabase/migrations/20260217120016_find_contact_rpc.sql`) must be granted to `anon` explicitly — new Supabase projects no longer expose `public` objects to the Data API by default (see AGENTS.md). If you need a different frequency, edit `[triggers] crons` in `keepalive-worker/wrangler.toml` and redeploy.
 
 ### 8. Merge duplicate leads
 
@@ -150,7 +150,7 @@ When the same person is captured twice (e.g. once via Instagram, once via Linked
 - **Contact page:** from the contact's detail page → **Quick Actions → Fusionner des contacts** (search the duplicate, then choose which record to keep).
 - **Leads table:** on the home page, tick the checkboxes of the duplicate rows (2+), then **Fusionner** in the selection bar and choose the record to keep.
 
-Run `migration_merge_contacts.sql` once on an existing project. It adds the `merge_contacts(p_primary_id, p_duplicate_ids)` RPC (SECURITY DEFINER, `authenticated` only):
+Run `supabase/migrations/20260217120014_merge_contacts.sql` once on an existing project. It adds the `merge_contacts(p_primary_id, p_duplicate_ids)` RPC (SECURITY DEFINER, `authenticated` only):
 - **Field policy:** the kept (primary) contact's non-empty values win; its empty fields are filled from the duplicate(s). Lists are unioned (case-insensitive dedup) and notes are appended with a `--- Fusionné depuis ... ---` trace marker.
 - **Related records:** tasks, sales, and prospecting activities are re-attached to the kept contact; the duplicate row is deleted.
 - **Ownership:** only contacts owned by the caller, or unclaimed rows (`user_id` NULL, anonymous extension captures), can be merged. The kept contact becomes claimed (`user_id = auth.uid()`).
@@ -170,7 +170,7 @@ Semantics:
 - **Mean vs median.** "Valeur moyenne par achat" stays an arithmetic mean so the growth-lever identity `Revenue ≈ clients × avg purchase value × frequency` holds. The **median purchase value** is shown underneath as a robust signal: when it is far below the mean, a single purchase is pulling the average up.
 - The exclusion never deletes or modifies the sale; it only changes whether it is counted in the Marketing statistics.
 
-Migration: run `migration_sales_exclude_from_stats.sql` once on an existing project (adds `sales.exclude_from_stats BOOLEAN NOT NULL DEFAULT false`). No new grant/RLS is needed: the table-level grant and the `owner_full_access` policy already cover every column.
+Migration: run `supabase/migrations/20260217120018_sales_exclude_from_stats.sql` once on an existing project (adds `sales.exclude_from_stats BOOLEAN NOT NULL DEFAULT false`). No new grant/RLS is needed: the table-level grant and the `owner_full_access` policy already cover every column.
 
 ---
 
