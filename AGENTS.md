@@ -12,7 +12,7 @@ Use this file as the project-specific operating guide before making changes.
 - `dashboard/`: main app, App Router, Supabase auth/session handling, UI components
 - `extension/`: Chrome extension that captures profile data and writes to Supabase
 - `supabase/schema.sql`: base schema for core tables
-- `*.sql` at repo root: incremental migrations and setup patches
+- `supabase/migrations/`: numbered incremental migrations, to apply in filename order on existing projects (Supabase CLI compatible). New projects bootstrap from `supabase/schema.sql`.
 - `README.md`: user-facing setup and maintenance notes
 
 ## Primary Commands
@@ -30,13 +30,13 @@ Always run `npm run lint` and `npm run build` in `dashboard/` after meaningful a
 - Keep RLS and grants aligned with actual callers:
   - dashboard uses `authenticated` and session-backed access, scoped by `user_id` (multi-user ready)
   - extension uses `anon` access limited to the `find_contact_ids_by_urls` RPC (exact-URL dedup, ids only) and the `capture_contact` RPC (whitelisted insert). Never grant `anon` a SELECT that can list contacts or their URLs (the former `contact_urls` grant did)
-- `merge_contacts` RPC (dashboard, `authenticated` only): SECURITY DEFINER merge of duplicate contacts (`migration_merge_contacts.sql`). It bypasses RLS as the definer, so ownership (owner or unclaimed rows) is enforced inside the function — keep that invariant if it changes.
-- `schema.sql` is a **hardened bootstrap for new projects only** — never re-run it on an existing project (its older versions re-opened anonymous access). Existing projects use `hardening_security_rls.sql` + `hardening_multi_user_rls.sql`.
+- `merge_contacts` RPC (dashboard, `authenticated` only): SECURITY DEFINER merge of duplicate contacts (`supabase/migrations/20260217120014_merge_contacts.sql`). It bypasses RLS as the definer, so ownership (owner or unclaimed rows) is enforced inside the function — keep that invariant if it changes.
+- `schema.sql` is a **hardened bootstrap for new projects only** — never re-run it on an existing project (its older versions re-opened anonymous access). Existing projects use `supabase/migrations/20260217120008_hardening_security_rls.sql` + `supabase/migrations/20260217120009_hardening_multi_user_rls.sql`.
 - The anti-pause watchdog (`keepalive-worker/`, Cloudflare cron) calls the `find_contact_ids_by_urls` RPC via the anon key. Keep its `GRANT EXECUTE ... TO anon` — if it is removed or renamed, the keep-alive falls back to `/auth/v1/health` and logs the 404.
 - When changing schema or access patterns, update both SQL and documentation.
 
 ## Sales & Statistics Rules
-- `sales.exclude_from_stats` (BOOLEAN, default `false`, added by `migration_sales_exclude_from_stats.sql`) flags an exceptional sale. Preserve this invariant:
+- `sales.exclude_from_stats` (BOOLEAN, default `false`, added by `supabase/migrations/20260217120018_sales_exclude_from_stats.sql`) flags an exceptional sale. Preserve this invariant:
   - **CFO / accounting always includes every sale** (revenue, expenses, net result, revenue-goal progress, offer profitability).
   - **Marketing excludes flagged sales by default**, with a user-facing toggle to re-include them for comparison.
 - In `dashboard/app/marketing/page.tsx`, derive a single `statsSales` scope upstream and use it for every indicator (growth levers, average basket, purchase frequency, retention, acquisition channels, top offers and the per-client dialog lists) so the numbers stay mutually consistent. `allStatsSales` is the all-time equivalent used for retention.
