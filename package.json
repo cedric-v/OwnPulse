@@ -7,7 +7,8 @@
     "dev": "npm run dev --prefix dashboard",
     "build": "npm run build --prefix dashboard",
     "start": "npm run start --prefix dashboard",
-    "lint": "npm run lint --prefix dashboard"
+    "lint": "npm run lint --prefix dashboard",
+    "test": "npm run test --prefix dashboard"
   },
   "engines": {
     "node": ">=26"
