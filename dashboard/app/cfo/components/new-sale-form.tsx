@@ -77,10 +77,13 @@ export function NewSaleForm({ onSuccess, defaultContactId, defaultCompanyId, ini
         fetchData()
     }, [supabase, initialData])
 
+    const [priceTouched, setPriceTouched] = useState(!!initialData)
+
     const handleOfferChange = (name: string) => {
         setOfferName(name)
         const selectedOffer = offers.find(o => o.name === name)
-        if (selectedOffer) {
+        // Ne jamais écraser un prix saisi manuellement
+        if (selectedOffer && !priceTouched) {
             setPrice(selectedOffer.default_price.toString())
         }
     }
@@ -151,6 +154,7 @@ export function NewSaleForm({ onSuccess, defaultContactId, defaultCompanyId, ini
             if (!initialData) {
                 setOfferName("")
                 setPrice("")
+                setPriceTouched(false)
                 setExcludedFromStats(false)
             }
             onSuccess()
@@ -212,7 +216,7 @@ export function NewSaleForm({ onSuccess, defaultContactId, defaultCompanyId, ini
             <div className="grid grid-cols-3 gap-4">
                 <div className="space-y-2">
                     <Label>{t('cfo.priceHt')} ({currency})</Label>
-                    <Input type="number" value={price} aria-invalid={errors.price || undefined} onChange={e => { setPrice(e.target.value); clearError('price') }} placeholder={`0 ${currency}`} />
+                    <Input type="number" value={price} aria-invalid={errors.price || undefined} onChange={e => { setPrice(e.target.value); setPriceTouched(e.target.value !== ''); clearError('price') }} placeholder={`0 ${currency}`} />
                     {fieldError(errors.price)}
                 </div>
                 <div className="space-y-2">
