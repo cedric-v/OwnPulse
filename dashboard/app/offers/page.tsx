@@ -7,9 +7,11 @@ import { Card } from "@/components/ui/card"
 import { PeriodSelector, Period } from "@/components/dashboard/period-selector"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
-import { Plus, MoreVertical } from "lucide-react"
+import { Plus, MoreVertical, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react"
 import Link from "next/link"
 import { Offer, Sale } from "@/types"
+
+type SortKey = 'name' | 'revenueGoal' | 'default_price' | 'realizedQty' | 'realizedRevenue' | 'revenueRemaining' | 'realHourlyRate'
 
 export default function OffersPage() {
     const { t, language } = useLanguage()
@@ -18,6 +20,7 @@ export default function OffersPage() {
     const [sales, setSales] = useState<Sale[]>([])
     const [showOnlyWithGoals, setShowOnlyWithGoals] = useState(true)
     const [currency, setCurrency] = useState("EUR")
+    const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' } | null>(null)
     const supabase = createClient()
 
     const fetchData = useCallback(async () => {
@@ -189,6 +192,36 @@ export default function OffersPage() {
         }
     }).filter(o => !showOnlyWithGoals || o.hasGoal)
 
+    if (sort) {
+        const { key, dir } = sort
+        const factor = dir === 'asc' ? 1 : -1
+        tableData.sort((a, b) => {
+            if (key === 'name') return a.name.localeCompare(b.name, language) * factor
+            return ((a[key] ?? 0) - (b[key] ?? 0)) * factor
+        })
+    }
+
+    // Clic : asc → desc → ordre d'origine
+    const toggleSort = (key: SortKey) => setSort(prev =>
+        prev?.key !== key ? { key, dir: 'asc' } : prev.dir === 'asc' ? { key, dir: 'desc' } : null)
+
+    const sortHead = (k: SortKey, label: string, right = true) => {
+        const active = sort?.key === k
+        const Icon = !active ? ArrowUpDown : sort!.dir === 'asc' ? ArrowUp : ArrowDown
+        return (
+            <TableHead
+                key={k}
+                aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                className={`font-semibold text-slate-700 ${right ? 'text-right' : ''}`}
+            >
+                <button type="button" onClick={() => toggleSort(k)} className="inline-flex items-center gap-1 hover:text-slate-900">
+                    {label}
+                    <Icon className={`w-3.5 h-3.5 ${active ? 'text-indigo-600' : 'text-slate-300'}`} />
+                </button>
+            </TableHead>
+        )
+    }
+
 
     const formatCurrency = (amount: number) => {
         return new Intl.NumberFormat(language === 'fr' ? 'fr-FR' : 'en-US', {
@@ -273,13 +306,13 @@ export default function OffersPage() {
                         <TableHeader className="bg-slate-50 border-b">
                             <TableRow>
                                 <TableHead className="w-10"></TableHead>
-                                <TableHead className="font-semibold text-slate-700">{t('offersDashboard.offer')}</TableHead>
-                                <TableHead className="text-right font-semibold text-slate-700">{t('offersDashboard.revenueGoal')}</TableHead>
-                                <TableHead className="text-right font-semibold text-slate-700">{t('offersDashboard.priceHt')}</TableHead>
-                                <TableHead className="text-right font-semibold text-slate-700">{t('offersDashboard.salesRealized')}</TableHead>
-                                <TableHead className="text-right font-semibold text-slate-700">{t('offersDashboard.revenueRealized')}</TableHead>
-                                <TableHead className="text-right font-semibold text-slate-700">{t('offersDashboard.revenueRemaining')}</TableHead>
-                                <TableHead className="text-right font-semibold text-slate-700">{t('offersDashboard.realHourlyRate')}</TableHead>
+                                {sortHead('name', t('offersDashboard.offer'), false)}
+                                {sortHead('revenueGoal', t('offersDashboard.revenueGoal'))}
+                                {sortHead('default_price', t('offersDashboard.priceHt'))}
+                                {sortHead('realizedQty', t('offersDashboard.salesRealized'))}
+                                {sortHead('realizedRevenue', t('offersDashboard.revenueRealized'))}
+                                {sortHead('revenueRemaining', t('offersDashboard.revenueRemaining'))}
+                                {sortHead('realHourlyRate', t('offersDashboard.realHourlyRate'))}
                                 <TableHead className="w-10"></TableHead>
                             </TableRow>
                         </TableHeader>
