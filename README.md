@@ -172,6 +172,25 @@ Semantics:
 
 Migration: run `supabase/migrations/20260217120018_sales_exclude_from_stats.sql` once on an existing project (adds `sales.exclude_from_stats BOOLEAN NOT NULL DEFAULT false`). No new grant/RLS is needed: the table-level grant and the `owner_full_access` policy already cover every column.
 
+### 10. Offer profitability table (`/offers`): limits & possible improvements
+
+Columns: revenue goal, default price, realized quantity, **realized revenue** (`Σ price_ht × quantity` of the offer's sales in the selected period), **remaining revenue** (`max(0, goal − realized)`), theoretical hourly rate.
+
+Current limits:
+- **Goals are entered in units, not CHF.** The revenue goal is `Σ monthly_counts × default_price`. A sale billed at a custom price (e.g. a 6'989 CHF flat fee with quantity 1) counts for its real amount against a goal valued at the default price.
+- **Quantity is not comparable across sale types.** If an offer is sold both hourly (decimal quantity) and as flat fees (quantity 1), "Ventes réalisées" mixes hours and sales counts. Rely on the CHF columns for such offers.
+- **The hourly rate is theoretical.** `(default_price − unit_cost) / Σ work_time hours` ignores actual sale prices and actual time spent.
+- **Offers and sales are linked by name** (`sales.offer_name = offers.name`). Renaming an offer detaches its past sales from the table.
+- **Only offers with a goal for the current year are shown by default** (filter toggle above the table).
+- The period selector applies to the table; compare with the Marketing page only when both use the same period.
+
+Possible improvements:
+- Store goals directly in CHF (schema change on `sales_goals`) so flat-fee offers need no unit conversion.
+- Compute an **actual hourly rate** from realized revenue and logged hours.
+- Link sales to offers by `offer_id` instead of by name.
+- Split "hourly" vs "flat fee" offers (or add a pricing-model field on the offer) and show quantity only where it makes sense.
+- Hide or relabel the "Ventes réalisées" column for offers with mixed pricing.
+
 ---
 
 ## 📊 How it works
