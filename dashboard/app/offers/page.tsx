@@ -180,6 +180,7 @@ export default function OffersPage() {
             ...offer,
             revenueGoal,
             realizedQty,
+            realizedRevenue: offerSales.reduce((sum, s) => sum + (s.price_ht || 0) * (s.quantity || 1), 0),
             salesRemaining,
             realHourlyRate,
             hasGoal: totalQtyGoal > 0
@@ -274,6 +275,7 @@ export default function OffersPage() {
                                 <TableHead className="text-right font-semibold text-slate-700">{t('offersDashboard.revenueGoal')}</TableHead>
                                 <TableHead className="text-right font-semibold text-slate-700">{t('offersDashboard.priceHt')}</TableHead>
                                 <TableHead className="text-right font-semibold text-slate-700">{t('offersDashboard.salesRealized')}</TableHead>
+                                <TableHead className="text-right font-semibold text-slate-700">{t('offersDashboard.revenueRealized')}</TableHead>
                                 <TableHead className="text-right font-semibold text-slate-700">{t('offersDashboard.salesRemaining')}</TableHead>
                                 <TableHead className="text-right font-semibold text-slate-700">{t('offersDashboard.realHourlyRate')}</TableHead>
                                 <TableHead className="w-10"></TableHead>
@@ -287,6 +289,7 @@ export default function OffersPage() {
                                     <TableCell className="text-right font-medium">{formatCurrency(offer.revenueGoal)}</TableCell>
                                     <TableCell className="text-right text-slate-500 bg-slate-50/30">{formatCurrency(offer.default_price)}</TableCell>
                                     <TableCell className="text-right font-bold text-slate-900 bg-slate-50/30">{offer.realizedQty}</TableCell>
+                                    <TableCell className="text-right font-medium">{formatCurrency(offer.realizedRevenue)}</TableCell>
                                     <TableCell className="text-right text-slate-500 bg-slate-50/30">{offer.salesRemaining}</TableCell>
                                     <TableCell className="text-right font-bold text-slate-900 bg-slate-100">{formatCurrency(Math.round(offer.realHourlyRate))}/h</TableCell>
                                     <TableCell>
@@ -299,7 +302,7 @@ export default function OffersPage() {
                                 </TableRow>
                             )) : (
                                 <TableRow>
-                                    <TableCell colSpan={8} className="text-center h-24 text-muted-foreground">
+                                    <TableCell colSpan={9} className="text-center h-24 text-muted-foreground">
                                         No offers found matching criteria.
                                     </TableCell>
                                 </TableRow>
