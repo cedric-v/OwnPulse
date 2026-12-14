@@ -279,7 +279,7 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
                 .delete()
                 .eq('id', id)
 
-            if (error) throw error
+            if (error) throw new Error(error.code === '23503' ? t('common.deleteBlockedBySales') : error.message)
 
             router.push('/')
         } catch (error: unknown) {

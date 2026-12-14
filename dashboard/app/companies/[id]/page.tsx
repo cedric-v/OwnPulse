@@ -112,7 +112,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
             .eq('id', id)
 
         if (error) {
-            alert(`${t('companyDetail.deleteError')}: ${error.message}`)
+            alert(`${t('companyDetail.deleteError')}: ${error.code === '23503' ? t('common.deleteBlockedBySales') : error.message}`)
         } else {
             router.push('/companies')
         }

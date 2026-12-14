@@ -44,7 +44,7 @@ export function DeleteLeadAlert({
 
         setLoading(false)
         if (error) {
-            alert(`${t('contacts.actions.deleteError')}: ${error.message}`)
+            alert(`${t('contacts.actions.deleteError')}: ${error.code === '23503' ? t('common.deleteBlockedBySales') : error.message}`)
         } else {
             onOpenChange(false)
             if (onSuccess) {
