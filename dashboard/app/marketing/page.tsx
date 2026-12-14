@@ -10,7 +10,7 @@ import { PeriodSelector, Period } from "@/components/dashboard/period-selector"
 import { ClientListDialog, ClientRankingList, ClientListItem } from "@/components/marketing/client-list"
 import { createClient } from "@/lib/supabase/client"
 import { useLanguage } from "@/components/i18n/language-context"
-import { Contact, Sale } from "@/types"
+import { Company, Contact, Sale } from "@/types"
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d']
 
@@ -92,6 +92,7 @@ export default function MarketingPage() {
     const [loading, setLoading] = useState(true)
     const [period, setPeriod] = useState<Period>("12m")
     const [clientList, setClientList] = useState<ClientListKind | null>(null)
+    const [companies, setCompanies] = useState<Company[]>([])
     const [includeExceptional, setIncludeExceptional] = useState(false)
 
     const supabase = createClient()
@@ -99,14 +100,16 @@ export default function MarketingPage() {
     useEffect(() => {
         async function fetchData() {
             setLoading(true)
-            const [contactsRes, salesRes, currencyRes] = await Promise.all([
+            const [contactsRes, salesRes, companiesRes, currencyRes] = await Promise.all([
                 supabase.from('contacts').select('*'),
                 supabase.from('sales').select('*'),
+                supabase.from('companies').select('id, name, logo_url'),
                 supabase.from('settings').select('value').eq('key', 'currency').single()
             ])
 
             if (contactsRes.data) setContacts(contactsRes.data as Contact[])
             if (salesRes.data) setSales(salesRes.data as Sale[])
+            if (companiesRes.data) setCompanies(companiesRes.data as Company[])
             if (currencyRes.data) setCurrency(currencyRes.data.value)
             setLoading(false)
         }
@@ -248,17 +251,19 @@ export default function MarketingPage() {
         .sort((a, b) => b.revenue - a.revenue)
         .slice(0, 5)
 
+    // A client is the company when the sale has one, else the contact: one buyer, never counted twice.
+    const clientKey = (s: Sale) => s.company_id ? `company:${s.company_id}` : s.contact_id
+
     // 4. Retention Rate (Based on real sales data)
     // We count how many sales each contact has in total (all time)
     const totalSalesByContact: Record<string, number> = {}
     allStatsSales.forEach(s => {
-        if (s.contact_id) {
-            totalSalesByContact[s.contact_id] = (totalSalesByContact[s.contact_id] || 0) + (s.quantity || 1)
-        }
+        const key = clientKey(s)
+        if (key) totalSalesByContact[key] = (totalSalesByContact[key] || 0) + (s.quantity || 1)
     })
 
     // We only consider contacts who have at least one sale in the selected period
-    const activeContactIds = new Set(statsSales.map(s => s.contact_id).filter(Boolean))
+    const activeContactIds = new Set(statsSales.map(clientKey).filter(Boolean))
 
     let singleOfferClients = 0
     let multiOfferClients = 0
@@ -332,31 +337,40 @@ export default function MarketingPage() {
     // Revenue and number of purchases per client over the selected period
     const periodClientStats: Record<string, { revenue: number; purchases: number }> = {}
     statsSales.forEach(s => {
-        if (!s.contact_id) return
-        if (!periodClientStats[s.contact_id]) periodClientStats[s.contact_id] = { revenue: 0, purchases: 0 }
-        periodClientStats[s.contact_id].revenue += (s.price_ht || 0) * (s.quantity || 1)
-        periodClientStats[s.contact_id].purchases += 1
+        const key = clientKey(s)
+        if (!key) return
+        if (!periodClientStats[key]) periodClientStats[key] = { revenue: 0, purchases: 0 }
+        periodClientStats[key].revenue += (s.price_ht || 0) * (s.quantity || 1)
+        periodClientStats[key].purchases += 1
     })
 
+    type ActiveClient = { key: string; contact?: Contact; base: ClientListItem; revenue: number; purchases: number }
     const activeClients = Object.entries(periodClientStats)
-        .map(([id, stats]) => ({ contact: contacts.find(c => c.id === id), ...stats }))
-        .filter((entry): entry is { contact: Contact; revenue: number; purchases: number } => Boolean(entry.contact))
+        .flatMap(([key, stats]): ActiveClient[] => {
+            const contact = contacts.find(c => c.id === key)
+            if (contact) return [{ key, contact, base: toClientItem(contact), ...stats }]
+            const company = companies.find(c => `company:${c.id}` === key)
+            if (!company) return []
+            const base: ClientListItem = { id: key, href: `/companies/${company.id}`, name: company.name, avatar_url: company.logo_url }
+            return [{ key, base, ...stats }]
+        })
         .sort((a, b) => b.revenue - a.revenue)
+    const clientItem = (e: { base: ClientListItem }, value?: string, secondary?: string): ClientListItem => ({ ...e.base, value, secondary })
 
     const activeClientsList: ClientListItem[] = activeClients.map(entry =>
-        toClientItem(entry.contact, formatCurrency(entry.revenue), purchaseLabel(entry.purchases))
+        clientItem(entry, formatCurrency(entry.revenue), purchaseLabel(entry.purchases))
     )
 
-    const topClientsList: ClientListItem[] = activeClients.slice(0, 10).map(entry =>
-        toClientItem(entry.contact, formatCurrency(entry.revenue), purchaseLabel(entry.purchases))
+    const topClientsList: ClientListItem[] = activeClients.slice(0, 10).map(e =>
+        clientItem(e, formatCurrency(e.revenue), purchaseLabel(e.purchases))
     )
 
     const avgPurchaseList: ClientListItem[] = activeClients
         .map(entry => ({ ...entry, avg: entry.purchases > 0 ? entry.revenue / entry.purchases : 0 }))
         .sort((a, b) => b.avg - a.avg)
         .map(entry =>
-            toClientItem(
-                entry.contact,
+            clientItem(
+                entry,
                 t('marketing.avgPerPurchase', { value: formatCurrency(entry.avg) }),
                 purchaseLabel(entry.purchases)
             )
@@ -365,13 +379,13 @@ export default function MarketingPage() {
     const frequencyList: ClientListItem[] = [...activeClients]
         .sort((a, b) => b.purchases - a.purchases)
         .map(entry =>
-            toClientItem(entry.contact, `${entry.purchases.toFixed(1)}×`, purchaseLabel(entry.purchases))
+            clientItem(entry, `${entry.purchases.toFixed(1)}×`, purchaseLabel(entry.purchases))
         )
 
     const retentionList: ClientListItem[] = activeClients
-        .filter(entry => (totalSalesByContact[entry.contact.id] || 0) > 1)
+        .filter(entry => (totalSalesByContact[entry.key] || 0) > 1)
         .map(entry =>
-            toClientItem(entry.contact, formatCurrency(entry.revenue), purchaseLabel(entry.purchases))
+            clientItem(entry, formatCurrency(entry.revenue), purchaseLabel(entry.purchases))
         )
 
     const conversionList: ClientListItem[] = filteredContacts
@@ -394,7 +408,7 @@ export default function MarketingPage() {
         )
 
     const newClientsList: ClientListItem[] = newClientsContacts.map(c => {
-        const revenue = activeClients.find(entry => entry.contact.id === c.id)?.revenue
+        const revenue = activeClients.find(entry => entry.contact?.id === c.id)?.revenue
         return toClientItem(
             c,
             revenue ? formatCurrency(revenue) : undefined,

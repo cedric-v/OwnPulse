@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils"
 
 export type ClientListItem = {
     id: string
+    /** Link target; defaults to the contact page. */
+    href?: string
     name: string
     company?: string | null
     avatar_url?: string | null
@@ -57,7 +59,7 @@ export function ClientRankingList({
                 {items.map((item) => (
                     <li key={item.id}>
                         <Link
-                            href={`/contacts/${item.id}`}
+                            href={item.href ?? `/contacts/${item.id}`}
                             onClick={onItemClick}
                             className="flex items-center gap-3 rounded-md px-2 py-2.5 transition-colors hover:bg-muted"
                         >
