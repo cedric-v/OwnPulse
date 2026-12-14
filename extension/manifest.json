@@ -25,6 +25,7 @@
         {
             "matches": [
                 "https://*.linkedin.com/in/*",
+                "https://*.linkedin.com/company/*",
                 "https://*.threads.net/@*",
                 "https://*.threads.com/@*",
                 "https://*.instagram.com/*/"

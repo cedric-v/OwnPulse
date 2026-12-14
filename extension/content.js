@@ -94,6 +94,7 @@ function scrapeProfile() {
     let companyRole = 'Profile';
     let avatarUrl = null;
     let platformUrl = url;
+    let isCompany = false;
 
     // Helper to safely get unique string value
     const getSafeString = (val) => {
@@ -152,6 +153,19 @@ function scrapeProfile() {
             companyRole = parsedHeadline.role || 'LinkedIn Profile';
             company = parsedHeadline.company;
             avatarUrl = avatarEl?.src || null;
+
+            // Company page (/company/slug/posts/...): the page is the company itself.
+            const companyMatch = window.location.pathname.match(/^\/company\/([^/]+)/);
+            if (companyMatch) {
+                const h1 = getSafeString(document.querySelector('h1')?.innerText);
+                const titleName = (document.title || '').replace(/^\(\d+\)\s*/, '').split(/\s*[:|]\s*/)[0];
+                name = h1 || titleName || decodeURIComponent(companyMatch[1]);
+                company = name;
+                companyRole = 'Company page';
+                isCompany = true;
+                avatarUrl = document.querySelector('img.org-top-card-primary-content__logo, .org-top-card img')?.src || null;
+                platformUrl = `${window.location.origin}/company/${companyMatch[1]}/`;
+            }
 
         } else if (url.includes('threads.net/') || url.includes('threads.com/')) {
             // STRICT THREADS LOGIC - Only runs if threads.net/ is in URL
@@ -261,12 +275,13 @@ function scrapeProfile() {
             last_name: lastName || '',
             company: company,
             company_role: companyRole,
-            linkedin_url: url.includes('linkedin.com') ? url : null,
+            linkedin_url: url.includes('linkedin.com') ? platformUrl : null,
             threads_url: (url.includes('threads.net') || url.includes('threads.com')) ? url : null,
             instagram_url: null,
             avatar_url: avatarUrl,
             status: 'N/A',
-            list: 'Prospects'
+            list: 'Prospects',
+            is_company: isCompany
         };
         return finalData;
 
@@ -296,11 +311,47 @@ function normalizeSocialUrl(value) {
     }
 }
 
+// Company pages go to the `companies` table (owner-scoped RLS), so they need
+// the popup login: there is no anonymous capture RPC for companies.
+async function saveCompany(data) {
+    let accessToken = null;
+    try {
+        accessToken = (await chrome.runtime.sendMessage({ type: 'getAccessToken' }))?.accessToken || null;
+    } catch {
+        /* background worker unavailable */
+    }
+    if (!accessToken) return { status: 'existing', needsLogin: true };
+
+    const headers = {
+        'apikey': SUPABASE_KEY,
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+    };
+    const linkedinUrl = normalizeSocialUrl(data.linkedin_url);
+    const name = data.company;
+    const enc = encodeURIComponent;
+    const findRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/companies?select=id&or=(linkedin_url.eq.${enc(linkedinUrl)},name.eq.${enc(name)})&limit=1`,
+        { headers }
+    );
+    if (!findRes.ok) throw new Error(`Company lookup failed (${findRes.status}): ${await findRes.text()}`);
+    if ((await findRes.json()).length > 0) return { status: 'existing' };
+
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/companies`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name, linkedin_url: linkedinUrl, logo_url: data.avatar_url })
+    });
+    if (!res.ok) throw new Error(`Company insert failed (${res.status}): ${await res.text()}`);
+    return { status: 'created' };
+}
+
 async function saveToSupabase(data) {
     if (SUPABASE_URL === 'YOUR_SUPABASE_URL') {
         alert('Please configure Supabase URL and Key in content.js');
         throw new Error('Missing Config');
     }
+    if (data.is_company) return saveCompany(data);
 
     const normalizedData = {
         ...data,
