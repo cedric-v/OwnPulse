@@ -3,6 +3,7 @@ export type Language = 'fr' | 'en';
 export const translations = {
     fr: {
         common: {
+            deleteBlockedBySales: "Suppression impossible : des ventes sont liées à cet élément. Supprimez-les ou réaffectez-les d’abord.",
             save: "Sauvegarder",
             cancel: "Annuler",
             edit: "Modifier",
@@ -197,6 +198,7 @@ export const translations = {
             associateCompany: "Associer à une entreprise (optionnel)",
             priceHt: "Prix HT",
             vat: "TVA %",
+            fieldRequired: "Champ obligatoire",
             quantity: "Quantité",
             paymentTerms: "Modalités de paiement",
             paymentDelay: "Délai de paiement",
@@ -475,6 +477,7 @@ export const translations = {
     },
     en: {
         common: {
+            deleteBlockedBySales: "Cannot delete: sales are linked to this record. Delete or reassign them first.",
             save: "Save",
             cancel: "Cancel",
             edit: "Edit",
@@ -669,6 +672,7 @@ export const translations = {
             associateCompany: "Associate to a company (optional)",
             priceHt: "Price ex. VAT",
             vat: "VAT %",
+            fieldRequired: "Required field",
             quantity: "Quantity",
             paymentTerms: "Payment terms",
             paymentDelay: "Payment delay",

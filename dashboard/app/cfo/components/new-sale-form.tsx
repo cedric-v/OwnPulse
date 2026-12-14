@@ -96,8 +96,16 @@ export function NewSaleForm({ onSuccess, defaultContactId, defaultCompanyId, ini
         }
     }
 
+    const [errors, setErrors] = useState<{ offer?: boolean; price?: boolean; vat?: boolean }>({})
+    const clearError = (k: 'offer' | 'price' | 'vat') => setErrors(prev => ({ ...prev, [k]: false }))
+    const fieldError = (show?: boolean) =>
+        show ? <p className="text-xs text-destructive">{t('cfo.fieldRequired')}</p> : null
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
+        const nextErrors = { offer: !offerName, price: !Number.isFinite(parseFloat(price)), vat: !Number.isFinite(parseFloat(vat)) }
+        setErrors(nextErrors)
+        if (nextErrors.offer || nextErrors.price || nextErrors.vat) return
         setLoading(true)
 
         const payload = {
@@ -155,14 +163,15 @@ export function NewSaleForm({ onSuccess, defaultContactId, defaultCompanyId, ini
             <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                     <Label>{t('cfo.offer')}</Label>
-                    <Select onValueChange={handleOfferChange} value={offerName}>
-                        <SelectTrigger><SelectValue placeholder={t('cfo.chooseOffer')} /></SelectTrigger>
+                    <Select onValueChange={v => { clearError('offer'); handleOfferChange(v) }} value={offerName}>
+                        <SelectTrigger aria-invalid={errors.offer || undefined}><SelectValue placeholder={t('cfo.chooseOffer')} /></SelectTrigger>
                         <SelectContent>
                             {offers.map(offer => (
                                 <SelectItem key={offer.id} value={offer.name}>{offer.name}</SelectItem>
                             ))}
                         </SelectContent>
                     </Select>
+                    {fieldError(errors.offer)}
                 </div>
                 <div className="space-y-2">
                     <Label>{t('cfo.saleDate')}</Label>
@@ -203,11 +212,13 @@ export function NewSaleForm({ onSuccess, defaultContactId, defaultCompanyId, ini
             <div className="grid grid-cols-3 gap-4">
                 <div className="space-y-2">
                     <Label>{t('cfo.priceHt')} ({currency})</Label>
-                    <Input type="number" value={price} onChange={e => setPrice(e.target.value)} placeholder={`0 ${currency}`} />
+                    <Input type="number" value={price} aria-invalid={errors.price || undefined} onChange={e => { setPrice(e.target.value); clearError('price') }} placeholder={`0 ${currency}`} />
+                    {fieldError(errors.price)}
                 </div>
                 <div className="space-y-2">
                     <Label>{t('cfo.vat')}</Label>
-                    <Input type="number" value={vat} onChange={e => setVat(e.target.value)} />
+                    <Input type="number" value={vat} aria-invalid={errors.vat || undefined} onChange={e => { setVat(e.target.value); clearError('vat') }} />
+                    {fieldError(errors.vat)}
                 </div>
                 <div className="space-y-2">
                     <Label>{t('cfo.quantity')}</Label>
