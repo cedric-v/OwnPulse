@@ -1,0 +1,15 @@
+{
+  "lib.html-to-text#htmlToText": 3.1,
+  "lib.prospecting#countWorkDays": 3,
+  "lib.prospecting#isoDayOfWeek": 2,
+  "lib.prospecting#isWorkDay": 1,
+  "lib.prospecting#parseWorkDays": 5,
+  "lib.supabase.client#createClient": 2,
+  "lib.supabase.middleware#updateSession": 7,
+  "lib.supabase.server#createClient": 6,
+  "lib.utils#cn": 1,
+  "lib.utils#normalizeSearchText": 2,
+  "lib.validation#isValidEmail": 3,
+  "lib.validation#isValidPhone": 5,
+  "proxy#proxy": 2
+}

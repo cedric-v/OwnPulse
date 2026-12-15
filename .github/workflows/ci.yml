@@ -23,3 +23,45 @@ jobs:
       - run: npm test --prefix dashboard
       - run: npx tsc --noEmit
         working-directory: dashboard
+
+  quality:
+    # Cliquet complexité × couverture (score CRAP, outil crapper d'ub-mode) sur
+    # la logique serveur du dashboard : lib/ et proxy.ts. Les composants React
+    # sont exclus (complexité de rendu, faux positifs). Code sain aujourd'hui
+    # (pire CRAP : 7), donc plafond 10 pour toute nouvelle fonction.
+    # Job séparé, NON requis au début. Voir .github/quality/crap-gate.mjs.
+    name: Quality (CRAP ratchet)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Pas de version publiée : on épingle un commit relu (audit 2026-12-15).
+      CRAPPER_SHA: fdd0c01387e4211c74b23c2cdd11c06d90883838
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: npm ci --prefix dashboard
+      - name: Install crapper (pinned)
+        # tree-sitter-language-pack 2.x a retiré l'API download() : figé en 1.29.0.
+        run: |
+          pip install --disable-pip-version-check \
+            "crapper @ git+https://github.com/unclebob/crapper@${CRAPPER_SHA}" \
+            "tree-sitter-language-pack==1.29.0"
+      - name: Coverage (vitest)
+        working-directory: dashboard
+        # Fournisseur de couverture à la version exacte de vitest, sans toucher package.json.
+        run: |
+          npm install --no-save --no-audit --no-fund "@vitest/coverage-v8@$(node -p "require('vitest/package.json').version")"
+          npx vitest run --coverage.enabled --coverage.provider=v8 --coverage.reporter=lcov \
+            --coverage.include='lib/**' --coverage.include='proxy.ts'
+      - name: CRAP scores
+        working-directory: dashboard
+        run: python -m crapper --use-existing-coverage lib proxy.ts
+      - name: CRAP ratchet
+        run: node .github/quality/crap-gate.mjs --metrics dashboard --max-new 10

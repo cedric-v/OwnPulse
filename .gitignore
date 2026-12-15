@@ -49,3 +49,6 @@ scripts/
 !.dev.vars.example
 secrets.local.json
 *service-account*.json
+
+# Métriques locales (crapper)
+.metrics/
