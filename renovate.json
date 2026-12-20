@@ -16,10 +16,19 @@
     "schedule": [
       "at any time"
     ],
-    "automerge": true
+    "automerge": true,
+    "minimumReleaseAge": "0 days"
   },
-  "minimumReleaseAge": "7 days",
+  "minimumReleaseAge": "3 days",
   "packageRules": [
+    {
+      "description": "Un seul PR hebdomadaire pour les patch/minor (économise la CI)",
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "mises à jour mineures et patch"
+    },
     {
       "description": "Patchs et mineures : automerge si la CI est verte",
       "matchUpdateTypes": [
@@ -39,8 +48,17 @@
     },
     {
       "description": "Digests, pins and lock file maintenance have no release timestamp: with minimumReleaseAge they would stay pending on renovate/stability-days forever and never automerge (and they fill prConcurrentLimit)",
-      "matchUpdateTypes": ["digest", "pin", "pinDigest", "lockFileMaintenance"],
+      "matchUpdateTypes": [
+        "digest",
+        "pin",
+        "pinDigest",
+        "lockFileMaintenance"
+      ],
       "minimumReleaseAge": null
     }
+  ],
+  "prConcurrentLimit": 3,
+  "schedule": [
+    "before 7am on monday"
   ]
 }
