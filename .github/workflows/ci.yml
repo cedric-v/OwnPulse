@@ -45,7 +45,7 @@ jobs:
           cache-dependency-path: dashboard/package-lock.json
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.13'
+          python-version: '3.15'
       - run: npm ci --prefix dashboard
       - name: Install crapper (pinned)
         # tree-sitter-language-pack 2.x a retiré l'API download() : figé en 1.29.0.
