@@ -27,7 +27,7 @@
     "brace-expansion@5": "^5.0.12",
     "qs": "^6.15.4",
     "js-yaml": "^4.3.2",
-    "@humanfs/node": "^0.16.8",
+    "@humanfs/node": "^0.17.0",
     "@modelcontextprotocol/sdk": {
       "ajv": "^8.20.0"
     },
